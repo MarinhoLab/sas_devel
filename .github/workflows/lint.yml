@@ -135,63 +135,25 @@ jobs:
           cd /tmp/sas_devel/ros2_ws
           colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
-      # Scoped to the packages with maintained in-process test suites; the
-      # other four (sas_conversions, brov2, coppeliasim, ur_control_template)
-      # still carry hardware/bring-up gtests that fail without a robot.
+      # scripts/test.sh: colcon test gates for the packages with maintained
+      # in-process test suites (see the script header for the package list
+      # and the collected-test floors).
       - name: Test workspace (colcon test)
+        env:
+          WS: /tmp/sas_devel/ros2_ws
         run: |
           source /opt/ros/jazzy/setup.bash
-          cd /tmp/sas_devel/ros2_ws
-          source install/setup.bash
-          colcon test --packages-select sas_common sas_robot_driver \
-            sas_datalogger sas_force_sensor sas_force_sensor_bota
-          # colcon test-result exits 0 when it finds no junit files at
-          # all (ament_python writes them under src/, ament_cmake under
-          # build/), so a deleted/renamed suite would pass vacuously; pin
-          # the gate to the known-good collected-test floor (30 as of
-          # 2026-10) so shrinking the suite below that fails the step.
-          colcon test-result --verbose | tee /tmp/test_summary.txt
-          grep -qE "Summary: ([2-9][0-9]|[0-9]{3,}) tests" \
-            /tmp/test_summary.txt || {
-              echo "::error::expected at least 22 collected tests"; exit 1; }
+          scripts/test.sh unit
 
-      # Second test pass against an ASan+UBSan instrumented build (separate
-      # build/install spaces so the Release build above stays the fast gate
-      # and the compile database for clang-tidy is untouched). Leak checks
-      # stay on; UBSan halts on the first finding so a report fails the
-      # test binary instead of only printing it.
+      # Second test pass against an ASan+UBSan instrumented build, in
+      # separate build_san/install_san spaces so the Release build above
+      # stays the fast gate and clang-tidy's compile database is untouched.
       - name: Test workspace (ASan + UBSan)
+        env:
+          WS: /tmp/sas_devel/ros2_ws
         run: |
           source /opt/ros/jazzy/setup.bash
-          cd /tmp/sas_devel/ros2_ws
-          source install/setup.bash
-          colcon build --build-base build_san --install-base install_san \
-            --packages-select sas_common sas_robot_driver \
-              sas_datalogger sas_force_sensor sas_force_sensor_bota \
-            --cmake-args -DCMAKE_BUILD_TYPE=Debug \
-              -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -O1 -g" \
-              -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
-              -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
-          source install_san/setup.bash
-          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-            colcon test --build-base build_san \
-              --packages-select sas_common sas_robot_driver \
-                sas_datalogger sas_force_sensor sas_force_sensor_bota
-          # The default test-result base is build/, which only holds the
-          # plain (already-gated) pass — the sanitized junits live under
-          # build_san/, so they need their own --test-result-base. The
-          # ament_python (bota) junit lands under src/ regardless, so the
-          # default-base run is kept to catch its (pure-python) failures.
-          # colcon test-result exits 0 on zero files, hence the floors.
-          colcon test-result --verbose | tee /tmp/test_summary_san.txt
-          colcon test-result --test-result-base build_san --verbose \
-            | tee /tmp/test_summary_san_cmake.txt
-          grep -qE "Summary: ([2-9][0-9]|[0-9]{3,}) tests" \
-            /tmp/test_summary_san.txt || {
-              echo "::error::expected at least 22 collected tests (sanitized)"; exit 1; }
-          grep -qE "Summary: ([1-9][0-9]|[0-9]{3,}) tests" \
-            /tmp/test_summary_san_cmake.txt || {
-              echo "::error::sanitized build collected no C++ test results"; exit 1; }
+          scripts/test.sh san
 
       - name: Lint C++ (clang-tidy)
         env:

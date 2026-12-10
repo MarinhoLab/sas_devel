@@ -148,6 +148,19 @@ publishing (volatile QoS drops pre-match messages). The other packages
 only carry hardware/bring-up tests and are deliberately not in the CI
 test step.
 
+CI calls `scripts/test.sh`, which also runs locally (ROS sourced, after
+`colcon build`, from the workspace root or with `WS=<workspace>`):
+
+```bash
+scripts/test.sh unit   # colcon test over build/
+scripts/test.sh san    # rebuild into build_san/ with ASan + UBSan, test
+scripts/test.sh        # both
+```
+
+Both passes fail when fewer tests are collected than a floor
+(`scripts/check_test_results.sh`), since `colcon test-result` passes
+vacuously on zero result files.
+
 ### Lint Tests (ament_lint_auto)
 
 Packages with lint auto-testing:

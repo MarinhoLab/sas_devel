@@ -20,9 +20,18 @@ RUN dpkg-buildpackage -us -uc -b
 RUN cd .. && dpkg -i ./libmarinholab-sas-core_*.deb
 
 # install sas_py with pip
+# Same story for sas_py: with no .git, setuptools-git-versioning falls back
+# to 0.0.1. It reads `Version:` from a PKG-INFO in the project root before
+# looking at git (the sdist path), so stamp one when a version is given
+# (docker/versions.sh computes it; empty keeps the 0.0.1 placeholder).
+ARG SAS_PY_VERSION=
 RUN mkdir -p /root/sas_devel/sas_py
 COPY sas_py /root/sas_devel/sas_py
 WORKDIR /root/sas_devel/sas_py
+RUN if [ -n "${SAS_PY_VERSION}" ]; then \
+        printf 'Metadata-Version: 2.1\nName: marinholab-sas-core\nVersion: %s\n' \
+            "${SAS_PY_VERSION}" > PKG-INFO; \
+    fi
 RUN pip install . --break-system-packages
 
 # Copy the ROS2 packages

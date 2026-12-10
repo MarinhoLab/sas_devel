@@ -2,6 +2,42 @@ name: Build
 
 on: [push, pull_request, workflow_dispatch]
 
+permissions:
+  contents: read
+
 jobs:
+  # Same steps as SmartArmStack/smart_arm_stack_ROS2's shared
+  # sas-isolated-package-build.yml@jazzy, inlined so the image gets real
+  # versions: that workflow's shallow checkout has no history or tags and
+  # passes no build args, so the deb was stamped YY.MM.0000 and the
+  # marinholab-sas-core wheel 0.0.1. Keep the build/test steps in step with
+  # the shared workflow.
   sas_build_and_test:
-    uses: SmartArmStack/smart_arm_stack_ROS2/.github/workflows/sas-isolated-package-build.yml@jazzy
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          # Full history in the submodules too: sas_cpp's version counts its
+          # commits, sas_py's counts commits since its latest tag.
+          fetch-depth: 0
+
+      # Submodule clones normally carry tags already; fetch them explicitly
+      # so a missing tag cannot silently drop sas_py back to 0.0.1
+      # (versions.sh fails instead).
+      - name: Compute versions
+        run: |
+          git -C sas_cpp fetch --tags --quiet
+          git -C sas_py fetch --tags --quiet
+          docker/versions.sh | sed 's/^export //' | tee -a "$GITHUB_ENV"
+
+      - name: build
+        run: |
+          cd docker
+          docker compose build
+
+      - name: test
+        run: |
+          cd docker
+          docker compose up

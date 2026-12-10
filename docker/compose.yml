@@ -4,9 +4,11 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
       args:
-        # `SAS_CPP_NN=$(git -C sas_cpp rev-list --count HEAD) docker compose build`
-        # for a realistically stamped test deb; the CI default stamps a placeholder.
+        # `eval "$(docker/versions.sh)"` (from the repo root) before
+        # `docker compose build` for realistically stamped versions; unset,
+        # both stay placeholders (deb YY.MM.0000, pip 0.0.1).
         SAS_CPP_NN: ${SAS_CPP_NN:-0}
+        SAS_PY_VERSION: ${SAS_PY_VERSION:-}
     command: /bin/bash -c "
       cd /root/sas_devel/ros2_ws
       && ls .

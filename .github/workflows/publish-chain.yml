@@ -5,6 +5,9 @@ name: Publish chain
 # until it finishes, failing the chain on any non-success conclusion:
 #   Lint + Build (this repo, same commit) -> deb builder -> docker ->
 #   noncommercial deb builder -> sas-full
+# Lint and Build must have succeeded in every mode, and a step only runs if
+# the step before it in the selected mode succeeded. If the Lint or Build run
+# of this commit no longer exists, dispatch it again before the chain.
 # Needs one fine-grained PAT per org (Actions: read+write, Contents: read),
 # stored as repo secrets: RELEASE_PAT_SMARTARMSTACK for
 # SmartArmStack/smart_arm_stack_ROS2 and RELEASE_PAT_MARINHOLAB for
@@ -74,8 +77,13 @@ jobs:
           token: ${{ secrets.RELEASE_PAT_SMARTARMSTACK }}
 
   docker:
-    needs: deb
-    if: ${{ !cancelled() && (inputs.mode == 'full' || inputs.mode == 'docker') && (needs.deb.result == 'success' || needs.deb.result == 'skipped') }}
+    needs: [gate_lint, gate_build, deb]
+    if: >-
+      ${{ !cancelled()
+      && needs.gate_lint.result == 'success'
+      && needs.gate_build.result == 'success'
+      && (inputs.mode == 'docker'
+      || (inputs.mode == 'full' && needs.deb.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -88,8 +96,13 @@ jobs:
           token: ${{ secrets.RELEASE_PAT_SMARTARMSTACK }}
 
   noncommercial:
-    needs: docker
-    if: ${{ !cancelled() && (inputs.mode == 'full' || inputs.mode == 'noncommercial-and-images') && (needs.docker.result == 'success' || needs.docker.result == 'skipped') }}
+    needs: [gate_lint, gate_build, docker]
+    if: >-
+      ${{ !cancelled()
+      && needs.gate_lint.result == 'success'
+      && needs.gate_build.result == 'success'
+      && (inputs.mode == 'noncommercial-and-images'
+      || (inputs.mode == 'full' && needs.docker.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -102,8 +115,14 @@ jobs:
           token: ${{ secrets.RELEASE_PAT_MARINHOLAB }}
 
   sas_full:
-    needs: noncommercial
-    if: ${{ !cancelled() && (inputs.mode == 'full' || inputs.mode == 'noncommercial-and-images' || inputs.mode == 'images') && (needs.noncommercial.result == 'success' || needs.noncommercial.result == 'skipped') }}
+    needs: [gate_lint, gate_build, noncommercial]
+    if: >-
+      ${{ !cancelled()
+      && needs.gate_lint.result == 'success'
+      && needs.gate_build.result == 'success'
+      && (inputs.mode == 'images'
+      || ((inputs.mode == 'full' || inputs.mode == 'noncommercial-and-images')
+      && needs.noncommercial.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:

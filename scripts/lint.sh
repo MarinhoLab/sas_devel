@@ -6,7 +6,7 @@
 #
 # Usage:
 #   scripts/lint.sh [MODE]
-#     MODE: all (default) | cpp | py | types | ros2 | headers | fmt | fmt-fix
+#     MODE: all (default) | cpp | py | types | ros2 | launch | headers | fmt | fmt-fix
 #       cpp   clang-tidy over the C++ sources in the compile database
 #       py    ruff (style + bugbear; import-resolution independent)
 #       types pyright. Full results need the compiled pybind11 bindings and
@@ -18,6 +18,10 @@
 #             ROS naming, package.xml vs imports/entry-points). Quietest in
 #             the ROS container with the workspace sourced: installed
 #             packages then count as declared dependencies.
+#       launch tools/launch_check.py: every launch file must load, and every
+#             `ros2 launch` and `ros2 run` command in the docs and compose
+#             files must exist. Nothing is started. Needs the built workspace,
+#             sourced.
 #       headers tools/license_header_check.py: every first-party source
 #             file must carry a Copyright notice (vendored trees exempt).
 #       fmt   clang-format --dry-run -Werror over the first-party C++ tree
@@ -55,7 +59,7 @@ FAIL=0
 
 die() { echo "ERROR: $*" >&2; exit 2; }
 
-case "$MODE" in all|cpp|py|types|ros2|headers|fmt|fmt-fix) ;; *) die "unknown MODE '$MODE' (use: all|cpp|py|types|ros2|headers|fmt|fmt-fix)";; esac
+case "$MODE" in all|cpp|py|types|ros2|launch|headers|fmt|fmt-fix) ;; *) die "unknown MODE '$MODE' (use: all|cpp|py|types|ros2|launch|headers|fmt|fmt-fix)";; esac
 
 nproc_or() {
     command -v nproc >/dev/null 2>&1 && { nproc; return; }
@@ -218,6 +222,12 @@ lint_ros2() {
     python3 "$linter" "$ROOT/src" || FAIL=1
 }
 
+lint_launch() {
+    python3 -c "import launch_ros" 2>/dev/null || die "launch_ros not found (source the ROS setup and the workspace's install/setup.bash first)"
+    echo "=== launch files and ros2 commands ==="
+    python3 "$ROOT/tools/launch_check.py" || FAIL=1
+}
+
 lint_fmt() {
     local fix="$1" fmt sources f bad=0 n=0
     fmt="$(find_clang_format)" || die "clang-format not found (pip install clang-format==23.1.5 or set CLANG_FORMAT=)"
@@ -253,9 +263,10 @@ case "$MODE" in
     py)    lint_py ;;
     types) lint_types ;;
     ros2)    lint_ros2 ;;
+    launch)  lint_launch ;;
     headers) lint_headers ;;
     fmt)     lint_fmt "" ;;
     fmt-fix) lint_fmt fix ;;
-    all)   lint_cpp; lint_py; lint_types; lint_ros2; lint_headers; lint_fmt "" ;;
+    all)   lint_cpp; lint_py; lint_types; lint_ros2; lint_launch; lint_headers; lint_fmt "" ;;
 esac
 exit "$FAIL"

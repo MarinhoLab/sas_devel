@@ -69,7 +69,7 @@ jobs:
           sudo pip install --no-deps dqrobotics --break-system-packages
           sudo pip install pyqtdarktheme==2.1.0 --ignore-requires-python --break-system-packages
           # scipy: needed by the sas_datalogger tests (loadmat round-trip);
-          # rosdep skips python3-scipy (universe package, see below).
+          # rosdep skips python3-scipy (see below).
           sudo pip install scipy --break-system-packages
           # GUI deps: without them pyright types gui.py modules as Any and
           # their real type errors go unchecked (reportMissingImports only).
@@ -106,25 +106,16 @@ jobs:
         run: |
           sudo rosdep init 2>/dev/null || true
           # Refresh apt lists: the image's can predate newer releases
-          # (e.g. ros-jazzy-mavros-msgs) that the explicit installs below
-          # pull.
+          # (e.g. ros-jazzy-mavros-msgs).
           sudo apt-get update
-          # The image's bundled rosdep is old and its cache loader is
-          # flaky for released-package keys (it can exit 0 with an index
-          # the resolver then cannot see), so treat this as best-effort
-          # (most keys resolve, and it must run under sudo like update)
-          # and install brov2's heavier ROS deps explicitly below.
-          # libmarinholab-sas-core is a non-rosdep key (installed as a .deb
-          # above, from the SmartArmStack builder); python3-pyqt6 /
-          # python3-pyqtgraph / python3-scipy are Ubuntu universe packages
-          # absent from the image's apt sources, and the workspace provides
-          # them via pip (requirements.txt / docker/install.sh) anyway.
-          sudo rosdep update > /dev/null 2>&1 || true
-          sudo rosdep install --from-paths src --ignore-src -r \
-            --skip-keys "libmarinholab-sas-core python3-pyqt6 python3-pyqtgraph python3-scipy" \
-            || echo "::warning::rosdep install incomplete; relying on explicit installs"
-          # brov2's ROS deps that flaky rosdep runs reliably miss.
-          sudo apt-get install -y ros-jazzy-mavros-msgs ros-jazzy-realtime-tools
+          sudo rosdep update > /dev/null
+          # --rosdistro: sudo drops ROS_DISTRO, and without it rosdep does
+          # not find the ROS packages.
+          # Skipped, because the steps above install them:
+          # libmarinholab-sas-core as a .deb (it has no rosdep key), and
+          # python3-pyqt6, python3-pyqtgraph and python3-scipy with pip.
+          sudo rosdep install --from-paths src --ignore-src -y --rosdistro jazzy \
+            --skip-keys "libmarinholab-sas-core python3-pyqt6 python3-pyqtgraph python3-scipy"
 
       - name: Build workspace with compile database
         run: |
@@ -135,9 +126,7 @@ jobs:
           cd /tmp/sas_devel/ros2_ws
           colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
-      # scripts/test.sh: colcon test gates for the packages with maintained
-      # in-process test suites (see the script header for the package list
-      # and the collected-test floors).
+      # The tests of all packages (see the header of scripts/test.sh).
       - name: Test workspace (colcon test)
         env:
           WS: /tmp/sas_devel/ros2_ws
@@ -171,3 +160,9 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source /tmp/sas_devel/ros2_ws/install/setup.bash
           scripts/lint.sh ros2
+
+      - name: Check the launch files and the documented ros2 commands
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /tmp/sas_devel/ros2_ws/install/setup.bash
+          scripts/lint.sh launch

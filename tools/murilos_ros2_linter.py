@@ -154,7 +154,16 @@ QT_OVERRIDES = frozenset({
 ## Names a *test double* has to reproduce verbatim: ``camera/tests/conftest.py``
 ## fakes ``cv2.VideoCapture``, whose API is camelCase. Not a style choice by
 ## the author, so not a finding -- same reason as ``QT_OVERRIDES``.
-MIRROR_NAMES = frozenset({"isOpened", "getTickFrequency", "waitKey"})
+MIRROR_NAMES = frozenset({"isOpened", "getTickFrequency", "waitKey",
+                          # LOCAL (sas_devel): the ``sim`` of CoppeliaSim,
+                          # faked by the tests of sas_robot_driver_coppeliasim
+                          "getObjectsInTree", "getObjectAlias",
+                          "getObjectPose", "setObjectPose",
+                          "setObjectInt32Param", "getJointMode",
+                          "getJointInterval", "getJointPosition",
+                          "getJointVelocity", "getJointForce",
+                          "getJointTargetForce", "setJointTargetPosition",
+                          "setJointTargetVelocity", "setJointTargetForce"})
 
 ## Files nobody hand-wrote. Their names come from a tool (pyuic, grpc, a
 ## message generator), so warning about them trains people to ignore the

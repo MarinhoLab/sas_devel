@@ -2,8 +2,7 @@
 # Gate on `colcon test-result`: fail on any test failure AND when fewer
 # than MIN tests were collected.
 #
-# `colcon test-result` exits 0 when it finds no junit files at all
-# (ament_python writes them under src/, ament_cmake under build/), so a
+# `colcon test-result` exits 0 when it finds no junit files at all, so a
 # deleted/renamed suite, or a result base pointing at the wrong build
 # space, would otherwise pass vacuously.
 #
@@ -12,7 +11,7 @@
 #     MIN    minimum number of collected tests
 #     LABEL  short name used in error messages (default: "tests")
 #   Anything after `--` is passed to `colcon test-result`, e.g.
-#     scripts/check_test_results.sh 10 sanitized-cpp -- --test-result-base build_san
+#     scripts/check_test_results.sh 1 sas_common -- --test-result-base build_san/sas_common
 #
 # Run it from the colcon workspace root (where build/ lives).
 #

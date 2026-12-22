@@ -13,12 +13,11 @@ SmartArmStack (`sas`) is a modular ROS 2 robotics software framework for rapid p
 
 ```
 sas_devel/
-├── .gitmodules          # 15 submodules under src/
+├── .gitmodules          # 16 submodules under src/, plus sas_cpp and sas_py
 ├── docker/              # Docker Compose + Dockerfile for containerised builds
 ├── .github/workflows/   # CI: build + docs deployment
-├── src/examples/        # C++ example programs
-├── scripts/             # Helper scripts (check_using_namespace.sh, lint.sh)
-├── tools/               # Vendored lint tools (murilos_ros2_linter.py)
+├── scripts/             # Helper scripts (lint.sh, test.sh, ...)
+├── tools/               # Checks that scripts/lint.sh runs
 ├── src/                 # All ROS 2 packages as submodules
 │   ├── sas_core/                # Core C++ library (no ROS 2 dependency option)
 │   ├── sas_common/              # Shared ROS 2 utilities
@@ -134,19 +133,27 @@ The recommended build order (topological):
 
 ## Testing
 
-### Unit tests (in-process client/server round-trips)
+### Tests of the packages
 
 `colcon test` gates run in CI (`.github/workflows/lint.yml` → "Test
-workspace") for the packages with maintained in-process suites:
-`sas_common`, `sas_robot_driver`, `sas_datalogger`, `sas_force_sensor`,
-`sas_force_sensor_bota`. They drive the pybind11 clients and servers
-against each other over DDS in one process (pytest via
-`ament_cmake_pytest`, plus a gtest suite in `sas_common`); the C++
-peers need `rclcpp_init()` in addition to `rclpy.init()`, and getters
-that report "uninitialized" must be polled while the counterpart keeps
-publishing (volatile QoS drops pre-match messages). The other packages
-only carry hardware/bring-up tests and are deliberately not in the CI
-test step.
+workspace") for every package with a `test/` folder. The tests need no
+robot, sensor or display. What they need, they simulate: Gazebo without a
+window for `sas_robot_driver_gazebo`, small stand-ins for the UR controller,
+CoppeliaSim, the Bota sensor and MAVROS for the other drivers. Most drive the
+pybind11 clients and servers against each other over DDS in one process
+(pytest via `ament_cmake_pytest`), the rest is C++ (gtest).
+
+When writing one:
+
+- The C++ peers need `rclcpp_init()` in addition to `rclpy.init()`.
+- Poll getters that report "uninitialized" while the counterpart keeps
+  publishing (volatile QoS drops pre-match messages).
+- Use topic names that no other test has. Where they must be those of a real
+  robot, take another ROS domain and keep the discovery on this computer.
+
+`sas_msgs`, `sas_robot_driver_kuka` and the control templates have no tests
+of their own. The CI of `sas_core` builds a small package that uses every one
+of its headers (`docker/smoke_test.sh`).
 
 CI calls `scripts/test.sh`, which also runs locally (ROS sourced, after
 `colcon build`, from the workspace root or with `WS=<workspace>`):
@@ -157,23 +164,10 @@ scripts/test.sh san    # rebuild into build_san/ with ASan + UBSan, test
 scripts/test.sh        # both
 ```
 
-Both passes fail when fewer tests are collected than a floor
+Both passes also fail when a package with a `test/` folder has no results
 (`scripts/check_test_results.sh`), since `colcon test-result` passes
-vacuously on zero result files.
-
-### Lint Tests (ament_lint_auto)
-
-Packages with lint auto-testing:
-- `sas_conversions`
-- `sas_datalogger`
-- `sas_robot_driver_coppeliasim`
-- `sas_ur_control_template`
-
-Run with:
-```bash
-colcon test --packages-select <package_name>
-colcon test-result --all
-```
+vacuously on zero result files. `sas_cpp` and `sas_py` have their own tests
+and CI, see their `README.md`.
 
 ### Workspace Lint (clang-tidy / ruff / pyright)
 
@@ -186,8 +180,11 @@ scripts/lint.sh types  # pyright — full results need a built workspace
 scripts/lint.sh cpp    # clang-tidy — needs the colcon compile database
 scripts/lint.sh ros2   # tools/murilos_ros2_linter.py: spin template, ROS
                        # naming, package.xml vs imports/entry-points
+scripts/lint.sh launch # tools/launch_check.py: launch files load, and the
+                       # documented ros2 launch/run commands exist
 scripts/lint.sh headers # tools/license_header_check.py: Copyright notice in
                        # every first-party source (vendored trees exempt)
+scripts/lint.sh fmt    # clang-format, fmt-fix rewrites the files in place
 scripts/lint.sh all
 ```
 
@@ -210,11 +207,12 @@ lint-clean.
 
 ### CI Pipeline
 
-The CI pipeline is hosted externally:
-- Workflow: `.github/workflows/sas-build-and-test.yml`
-- Reuses: `SmartArmStack/smart_arm_stack_ROS2/.github/workflows/sas-isolated-package-build.yml@jazzy`
-- Triggers on: push, pull_request, workflow_dispatch
-- Builds each submodule package in isolation
+- `.github/workflows/lint.yml` runs the linters and the tests above.
+- `.github/workflows/sas-build-and-test.yml` builds the image of `docker/` and
+  the workspace in it.
+- The packages have a workflow in their own repository, which builds and
+  tests the package alone. `sas_kuka_control_template` has none, and the one of
+  `sas_msgs` watches a branch that does not exist.
 
 ### Documentation Deployment
 

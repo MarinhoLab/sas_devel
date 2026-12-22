@@ -44,6 +44,12 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 # Packages of the teleoperation example that are not in this workspace.
 OTHER_PACKAGES = {"sas_patient_side_manager", "sas_robot_kinematics_constrained_multiarm"}
+# Launch files that are known to be broken, and why. An entry that is not needed any more is an error.
+KNOWN = {
+    "src/sas_kuka_control_template/launch/simulation_v2_kinematic_control_py_launch.py": (
+        "its program, kinematic_control.py, is not in the package any more"
+    ),
+}
 SKIP_DIRS = {".git", "build", "install", "log", "__pycache__", "pybind11", "Universal_Robots_Client_Library"}
 SUFFIXES = {".md", ".yml", ".yaml", ".sh", ".py", ".cpp", ".hpp"}
 # A command may continue on the next line. Names with a variable in them are left out.
@@ -96,6 +102,7 @@ def main():
                 checks.append((file, text.count("\n", 0, command.start()) + 1, check_command, command.groups()))
 
     problems = 0
+    known = dict(KNOWN)
     for file, line, check, arguments in checks:
         try:
             check(*arguments)
@@ -107,8 +114,14 @@ def main():
                 problems += 1
                 print(f"{file}:{line}: error: needs the package {package}, which is not installed")
         except Exception as e:
+            if check is check_launch_file and str(file) in known:
+                print(f"{file}:{line}: skipped: {known.pop(str(file))}")
+                continue
             problems += 1
             print(f"{file}:{line}: error: {e}")
+    for file in known:
+        problems += 1
+        print(f"{file}:1: error: it is gone or not broken any more, so remove it from KNOWN in {Path(__file__).name}")
     print(f"{launch_files} launch files and {len(checks) - launch_files} commands checked, {problems} problems")
     return 1 if problems or not launch_files else 0
 

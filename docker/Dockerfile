@@ -34,6 +34,9 @@ RUN if [ -n "${SAS_PY_VERSION}" ]; then \
     fi
 RUN pip install . --break-system-packages
 
+# ROS dependencies of sas_robot_driver_brov2 that the base image does not have
+RUN sudo apt-get install -y ros-jazzy-mavros-msgs ros-jazzy-realtime-tools
+
 # Copy the ROS2 packages
 RUN mkdir -p /root/sas_devel/ros2_ws/src/
 COPY ./src /root/sas_devel/ros2_ws/src

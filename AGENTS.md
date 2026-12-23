@@ -143,7 +143,7 @@ The recommended build order (topological):
 13. `sas_robot_driver_brov2` — depends on sas_common, sas_core, sas_robot_driver (plus mavros_msgs, realtime_tools)
 14. `sas_force_sensor_bota` — depends on sas_core, sas_force_sensor (ament_python)
 15. `sas_kuka_control_template` — depends on sas_robot_driver_kuka
-16. `sas_ur_control_template` — depends on sas_robot_driver, sas_robot_driver_ur, sas_robot_driver_coppeliasim, sas_datalogger
+16. `sas_ur_control_template` — depends on sas_common, sas_core, sas_robot_driver, sas_robot_driver_ur, sas_datalogger
 
 ## Testing
 

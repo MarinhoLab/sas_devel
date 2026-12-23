@@ -49,6 +49,7 @@ jobs:
       # so a missing tag cannot silently drop sas_py back to 0.0.1
       # (versions.sh fails instead).
       - name: Compute versions
+        shell: bash # Unlike the default, it also fails when a command in front of a pipe does
         run: |
           git -C sas_cpp fetch --tags --quiet
           git -C sas_py fetch --tags --quiet

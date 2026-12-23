@@ -6,15 +6,8 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: 'pages'
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +28,19 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: './docs/html'
+
+  # Only main may deploy. This is a job of its own because GitHub needs a moment to list what the other one uploaded.
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: 'pages'
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

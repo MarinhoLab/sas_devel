@@ -2,7 +2,7 @@
 """License-header gate for the SmartArmStack workspace.
 
 Every first-party source file must carry a copyright notice near the top
-(the LGPLv3 block used across the stack). This gate enforces presence --
+(the LGPL block used across the stack). This gate enforces presence --
 the repo-level linters (ruff, pyright, clang-tidy) do not check headers,
 and the per-package ament_copyright boilerplate was dropped as redundant.
 

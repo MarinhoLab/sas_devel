@@ -45,11 +45,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 # Packages of the teleoperation example that are not in this workspace.
 OTHER_PACKAGES = {"sas_patient_side_manager", "sas_robot_kinematics_constrained_multiarm"}
 # Launch files that are known to be broken, and why. An entry that is not needed any more is an error.
-KNOWN = {
-    "src/sas_kuka_control_template/launch/simulation_v2_kinematic_control_py_launch.py": (
-        "its program, kinematic_control.py, is not in the package any more"
-    ),
-}
+KNOWN: dict[str, str] = {}
 SKIP_DIRS = {".git", "build", "install", "log", "__pycache__", "pybind11", "Universal_Robots_Client_Library"}
 SUFFIXES = {".md", ".yml", ".yaml", ".sh", ".py", ".cpp", ".hpp"}
 # A command may continue on the next line. Names with a variable in them are left out.

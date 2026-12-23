@@ -37,20 +37,23 @@ Below, each package is listed. For more details, see the `README.md` in each pac
 |------------------------------------------------------------|------------------------------------------------------------------------------------|
 | [sas_cpp](sas_cpp/README.md)                               | ROS-free C++ core of the SmartArmStack (pure-C++ part of sas_core).                |
 | [sas_py](sas_py/README.md)                                 | Python (pybind11) bindings for the ROS-free C++ core (marinholab.sas.core).        |
-| [sas_core](src/sas_core/README.md)                         | Core C++ library providing fundamental functionality independent of ROS 2.         |
+| [sas_core](src/sas_core/README.md)                         | Thin ROS 2 wrapper around `sas_cpp` and `sas_py`, used by the packages below.      |
 | [sas_common](src/sas_common/README.md)                     | Shared ROS 2 utilities and helper abstractions used across all packages.           |
 | [sas_msgs](src/sas_msgs/README.md)                         | Wrapper package providing simplified or legacy-compatible ROS message definitions. |
 | [sas_conversions](src/sas_conversions/README.md)           | Utilities for converting ROS 2 messages into primitive and DQ Robotics types.      |
 | [sas_robot_driver](src/sas_robot_driver/README.md)         | Framework for configuration-space robot control via ROS 2 client–server nodes.     |
 | [sas_robot_kinematics](src/sas_robot_kinematics/README.md) | Framework for task-space (kinematic-level) robot monitoring and control.           |
 | [sas_datalogger](src/sas_datalogger/README.md)             | Tools for logging and recording system data during experiments or execution.       |
-| sas_operator_side_receiver                                 | Receives operator-side input data and exposes it as ROS 2 interfaces.              |
-| sas_patient_side_manager                                   | Coordinates teleoperation by linking operator inputs with multiple robots.         |
-| sas_robot_kinematics_constrained_multiarm                  | Provides centralized kinematic control for multiple robots with constraints.       |
+| [sas_force_sensor](src/sas_force_sensor/README.md)         | Client–server nodes for force/torque sensors, and a window that shows the readings. |
+| sas_operator_side_receiver (*)                             | Receives operator-side input data and exposes it as ROS 2 interfaces.              |
+| sas_patient_side_manager (*)                               | Coordinates teleoperation by linking operator inputs with multiple robots.         |
+| sas_robot_kinematics_constrained_multiarm (*)              | Provides centralized kinematic control for multiple robots with constraints.       |
+
+(*) Not in this repository. These packages come from the noncommercial `apt` repository, see the website.
 
 ## Specialized packages
 
-Vendor packages provide concrete implementations of the sas_robot_driver interface for specific robot manufacturers or simulation environments.
+Vendor packages provide concrete implementations of the sas_robot_driver and sas_force_sensor interfaces for specific manufacturers or simulation environments.
 
 | Package                                                                    | Summary                                                                                 |
 |----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
@@ -59,6 +62,7 @@ Vendor packages provide concrete implementations of the sas_robot_driver interfa
 | [sas_robot_driver_coppeliasim](src/sas_robot_driver_coppeliasim/README.md) | Client–server driver implementation for CoppeliaSim simulation.                         |
 | [sas_robot_driver_gazebo](src/sas_robot_driver_gazebo/README.md)           | Client–server driver implementation for Gazebo simulation.                              |
 | [sas_robot_driver_brov2](src/sas_robot_driver_brov2/README.md)             | Client–server driver implementation for the BlueROV2 underwater vehicle.                |
+| [sas_force_sensor_bota](src/sas_force_sensor_bota/README.md)               | Node for the force/torque sensors of Bota Systems.                                      |
 
 ## Templates
 
@@ -90,6 +94,7 @@ Manually triggered (workflow dispatch) publishing actions, in build order:
 
 - `PPA` and `docker`: https://github.com/SmartArmStack/smart_arm_stack_ROS2
 - website devel: https://github.com/SmartArmStack/SmartArmStack.github.io
+
 ## Acknowledgements
 
 Parts of this codebase were developed with an AI coding agent: a local

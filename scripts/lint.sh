@@ -90,10 +90,12 @@ find_clang_format() {
     return 1
 }
 
-# First-party C++ sources: prune vendored/embedded trees and build artifacts.
+# First-party C++ sources: prune vendored/embedded trees (sas_robot_driver_kuka/src/kuka
+# is KUKA's SDK) and build artifacts.
 first_party_cpp_sources() {
     find "$ROOT/src" "$ROOT/sas_cpp" \
         \( -name .git -o -name pybind11 -o -name Universal_Robots_Client_Library \
+           -o -path "$ROOT/src/sas_robot_driver_kuka/src/kuka" \
            -o -name third_party -o -name vendor -o -name .devcontainer \
            -o -name build -o -name install -o -name log \) -prune -o \
         \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \
@@ -147,12 +149,8 @@ lint_cpp() {
 (or point COMPILE_DB at a directory containing compile_commands.json)"
     fi
 
-    # Our sources only: prune vendored/embedded trees and build artifacts.
-    sources="$(find "$ROOT/src" "$ROOT/sas_cpp" \
-        \( -name .git -o -name pybind11 -o -name Universal_Robots_Client_Library \
-           -o -name third_party -o -name vendor -o -name .devcontainer \
-           -o -name build -o -name install -o -name log \) -prune -o \
-        \( -name '*.cpp' -o -name '*.cc' -o -name '*.cxx' \) -print 2>/dev/null)"
+    # Our sources only. Headers are checked through the files that include them.
+    sources="$(first_party_cpp_sources | grep -E '\.(cpp|cc|cxx)$')"
 
     # Keep only files covered by the database (i.e. actually built). Matches
     # both absolute paths and ROOT-relative path tails, so a database

@@ -7,30 +7,31 @@ Patterns extracted from the SmartArmStack CMakeLists.txt files across all submod
 | Package | Owner | Branch | Shared Lib | pybind11 | Messages | Scripts |
 |---|---|---|---|---|---|---|
 | sas_common | SmartArmStack | jazzy | ✅ | ✅ | — | ✅ |
-| sas_conversions | SmartArmStack | jazzy | — | — | — | — |
-| sas_core | SmartArmStack | jazzy | ✅ | ✅ | — | ✅ |
+| sas_conversions | SmartArmStack | jazzy | ✅ | — | — | — |
+| sas_core | SmartArmStack | jazzy | — (wraps sas_cpp) | — (wraps sas_py) | — | ✅ |
 | sas_datalogger | SmartArmStack | jazzy | ✅ | ✅ | — | ✅ |
 | sas_force_sensor | MarinhoLab | jazzy | ✅ | ✅ | — | ✅ |
 | sas_force_sensor_bota | MarinhoLab | jazzy | — | — | — | — |
 | sas_kuka_control_template | MarinhoLab | main | — | — | — | ✅ |
 | sas_msgs | SmartArmStack | jazzy | — | — | ✅ | — |
 | sas_robot_driver | SmartArmStack | jazzy | ✅ | ✅ | — | ✅ |
-| sas_robot_driver_brov2 | MarinhoLab | jazzy | — | — | — | — |
-| sas_robot_driver_coppeliasim | MarinhoLab | jazzy | — | — | — | — |
-| sas_robot_driver_gazebo | MarinhoLab | jazzy | ✅ | ✅ | — | — |
+| sas_robot_driver_brov2 | MarinhoLab | jazzy | ✅ | — | — | ✅ |
+| sas_robot_driver_coppeliasim | MarinhoLab | jazzy | ✅ | — | — | ✅ |
+| sas_robot_driver_gazebo | MarinhoLab | jazzy | ✅ | ✅ | — | ✅ |
 | sas_robot_driver_kuka | MarinhoLab | jazzy | ✅ | — | — | — |
-| sas_robot_driver_ur | MarinhoLab | jazzy | ✅ | — | — | — |
+| sas_robot_driver_ur | MarinhoLab | jazzy | ✅ | ✅ | — | — |
 | sas_robot_kinematics | SmartArmStack | jazzy | ✅ | ✅ | — | ✅ |
 | sas_ur_control_template | MarinhoLab | main | — | — | — | ✅ |
 
-**All submodules:** `cmake_minimum_required(VERSION 3.11)`
+**CMake version:** most packages have `cmake_minimum_required(VERSION 3.8)`, four have 3.11, and sas_core has 3.16.
+sas_force_sensor_bota is a Python package without CMake.
 
 ---
 
 ## Project Setup
 
 ```cmake
-cmake_minimum_required(VERSION 3.11)
+cmake_minimum_required(VERSION 3.8)
 project(<project_name>)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -39,8 +40,6 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 ```
-
-All SAS submodules use **VERSION 3.11** — required for pybind11 embedding and CMake block scope support.
 
 ---
 
@@ -88,35 +87,6 @@ install(TARGETS ${PROJECT_NAME}
 - `PUBLIC` generator expressions on `target_include_directories` let downstream packages pick up headers automatically.
 - `ament_export_targets` + `ament_export_dependencies` is what makes the package discoverable to others.
 - Link external CMake targets by name (e.g. `Eigen3::Eigen`), external `-l` flags directly (e.g. `-ldqrobotics`).
-
----
-
-## Static Library (Non-ROS / Pure C++)
-
-Used in `sas_core` for the library portion that must compile without ament.
-
-```cmake
-find_package(Eigen3 REQUIRED)
-
-add_library(sas_core_pure STATIC)
-target_sources(sas_core_pure PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}/../src/sas_clock.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/../src/sas_core.cpp
-)
-
-set_target_properties(sas_core_pure PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-)
-
-target_include_directories(sas_core_pure PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/../include>
-    $<INSTALL_INTERFACE:include>
-)
-
-target_link_libraries(sas_core_pure PUBLIC -ldqrobotics Eigen3::Eigen)
-```
-
-Wrap in an `include(cmake/cpplib.cmake)` to factor out the logic from the top-level CMakeLists.txt.
 
 ---
 
@@ -226,7 +196,7 @@ install(TARGETS _${PROJECT_NAME}
 
 **Key points**
 
-- Module name is prefixed with `_` (e.g. `_sas_core`) — the Python `__init__.py` re-exports from this internal module.
+- Module name is prefixed with `_` (e.g. `_sas_common`) — the Python `__init__.py` re-exports from this internal module.
 - `IS_SAS_PYTHON_BUILD` is a compile definition used across the codebase to guard Python-only vs C++-only code paths.
 - If the module needs its own source files (not just a thin wrapper), list them directly in `pybind11_add_module`:
 
@@ -235,37 +205,6 @@ pybind11_add_module(_${PROJECT_NAME} SHARED
     src/my_python_module.cpp
     src/my_class.cpp
 )
-```
-
-### 3. Alternative: cmake include pattern (sas_core)
-
-Factor out into `cmake/pythonlib.cmake`:
-
-```cmake
-find_package(Python3 REQUIRED COMPONENTS Development)
-
-set(PYBIND11_FINDPYTHON ON)
-add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../pybind11 ${CMAKE_CURRENT_BINARY_DIR}/pybind11)
-
-pybind11_add_module(_sas_core SHARED
-    ${CMAKE_CURRENT_LIST_DIR}/../src/sas_core_py.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/../src/sas_robot_driver_py.cpp
-)
-
-target_include_directories(_sas_core PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/../include>
-    $<INSTALL_INTERFACE:include>
-)
-
-target_compile_definitions(_sas_core PRIVATE IS_SAS_PYTHON_BUILD)
-target_link_libraries(_sas_core PRIVATE sas_core_pure -ldqrobotics)
-
-if(DEFINED _SAS_PYTHON_INSTALL_DIR)
-  set(_SAS_PY_DEST "${_SAS_PYTHON_INSTALL_DIR}")
-else()
-  set(_SAS_PY_DEST "lib/python3/dist-packages/sas_core")
-endif()
-install(TARGETS _sas_core DESTINATION "${_SAS_PY_DEST}")
 ```
 
 ---
@@ -412,52 +351,36 @@ ament_environment_hooks(
 
 ```cmake
 if(BUILD_TESTING)
-    find_package(ament_lint_auto REQUIRED)
-    set(ament_cmake_copyright_FOUND TRUE)
-    set(ament_cmake_cpplint_FOUND TRUE)
-    ament_lint_auto_find_test_dependencies()
+    find_package(ament_cmake_gtest REQUIRED)
+    ament_add_gtest(test_my_class test/test_my_class.cpp TIMEOUT 120)
+    target_link_libraries(test_my_class ${PROJECT_NAME})
+
+    find_package(ament_cmake_pytest REQUIRED)
+    ament_add_pytest_test(test_my_node test/test_my_node.py TIMEOUT 120)
 endif()
 ```
 
+The style checks of ROS 2 (`ament_lint_auto`) are not used. `scripts/lint.sh` checks the style of all packages.
+
 ---
 
-## Conditional ROS2 Build
+## Wrapper Around an Installed Library
 
-Build the library independently of ament, then add ROS2 integration conditionally:
+`sas_core` compiles nothing. It gives the library of the `libmarinholab-sas-core` package (`sas_cpp`) the name that the
+other packages link:
 
 ```cmake
-option(ROS2_BUILD "Enable ROS2/ament build" ON)
+find_package(marinholab_sas_core REQUIRED)
 
-# Always build the core library
-include(cmake/cpplib.cmake)
-include(cmake/pythonlib.cmake)
+add_library(sas_core INTERFACE)
+target_include_directories(sas_core INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(sas_core INTERFACE marinholab::sas::core Eigen3::Eigen)
 
-if(ROS2_BUILD)
-    find_package(ament_cmake REQUIRED)
-
-    # Create an INTERFACE alias so downstream ROS packages can link sas_core
-    add_library(sas_core INTERFACE)
-    target_link_libraries(sas_core INTERFACE sas_core_pure)
-
-    ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-    ament_export_dependencies(Eigen3)
-
-    install(DIRECTORY include/ DESTINATION include)
-    install(TARGETS sas_core sas_core_pure
-        EXPORT export_${PROJECT_NAME}
-        ARCHIVE DESTINATION lib
-        INCLUDES DESTINATION include
-    )
-
-    # Example executables
-    foreach(_name IN ITEMS example1 example2 example3)
-        add_executable(${_name} src/examples/${_name}.cpp)
-        target_link_libraries(${_name} sas_core_pure)
-        install(TARGETS ${_name} DESTINATION lib/${PROJECT_NAME})
-    endforeach()
-
-    ament_package()
-endif()
+ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
+ament_export_dependencies(Eigen3 marinholab_sas_core)
 ```
 
 ---
@@ -477,10 +400,9 @@ ament_package()
 | Pattern | Use | Source |
 |---|---|---|
 | **Shared Library** | Reusable code exported to other packages | Most packages |
-| **Static Library** | Pure C++ lib compiled without ament | `sas_core` |
 | **C++ Binary** | Executable node or example | All packages |
 | **Scoped Binary (set/unset)** | Multiple binaries, scoping via variable | `sas_common`, `sas_robot_driver_*` |
-| **pybind11 Module** | Python binding of C++ code | `sas_core`, `sas_common`, `sas_datalogger`, `sas_force_sensor`, `sas_robot_driver`, `sas_robot_kinematics` |
+| **pybind11 Module** | Python binding of C++ code | `sas_common`, `sas_datalogger`, `sas_force_sensor`, `sas_robot_driver`, `sas_robot_driver_gazebo`, `sas_robot_driver_ur`, `sas_robot_kinematics` |
 | **Python Package** | Install `__init__.py` + Python sources | All packages with Python |
 | **ROS2 Messages** | Define custom msg/srv/action types | `sas_msgs` |
 | **Launch Install** | Deploy launch files to share dir | All packages with launch |
@@ -488,5 +410,4 @@ ament_package()
 | **Resource Files** | Deploy UR scripts, recipes, YAML configs | `sas_robot_driver_ur`, `sas_robot_driver_kuka`, `sas_ur_control_template` |
 | **Gazebo Plugin** | Build + install Gazebo simulation plugin | `sas_robot_driver_gazebo` |
 | **Third-Party Subdirectory** | Embed and build external code | `sas_robot_driver_kuka` |
-| **Conditional Build** | ROS2-optional library | `sas_core` |
-| **Interface Alias** | Expose static lib as ament-discoverable target | `sas_core` |
+| **Interface Library** | Give an installed library an ament target | `sas_core` |

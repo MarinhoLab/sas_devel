@@ -1,5 +1,5 @@
-# The build context (repo root) is copied into the image via
-# `COPY . /root/sas_devel/src/` in docker/Dockerfile.
+# The build context is the repository root. docker/Dockerfile copies `sas_cpp`,
+# `sas_py` and `src` from it.
 # Keep only the package sources out of the image.
 .git
 .gitmodules

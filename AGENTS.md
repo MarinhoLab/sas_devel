@@ -18,8 +18,10 @@ sas_devel/
 ├── .github/workflows/   # CI: build + docs deployment
 ├── scripts/             # Helper scripts (lint.sh, test.sh, ...)
 ├── tools/               # Checks that scripts/lint.sh runs
+├── sas_cpp/             # Core C++ library, without ROS 2 (submodule)
+├── sas_py/              # Its Python bindings, marinholab.sas.core (submodule)
 ├── src/                 # All ROS 2 packages as submodules
-│   ├── sas_core/                # Core C++ library (no ROS 2 dependency option)
+│   ├── sas_core/                # Thin ROS 2 wrapper around sas_cpp and sas_py
 │   ├── sas_common/              # Shared ROS 2 utilities
 │   ├── sas_msgs/                # Custom ROS 2 message definitions
 │   ├── sas_conversions/         # ROS 2 ↔ Eigen3/DQRobotics type conversions
@@ -40,20 +42,21 @@ sas_devel/
 ### Submodule Owners
 
 - `SmartArmStack/` org: sas_core, sas_common, sas_msgs, sas_conversions, sas_datalogger, sas_robot_driver, sas_robot_kinematics (branch: jazzy)
-- `MarinhoLab/` org: sas_robot_driver_*, sas_force_sensor*, sas_*_control_template (branch: jazzy or main)
+- `MarinhoLab/` org: sas_robot_driver_*, sas_force_sensor* (branch: jazzy), sas_cpp, sas_py, sas_*_control_template (branch: main)
 
 ### Nested Submodules
 
 Several packages embed their own submodules:
-- `pybind11` — embedded in sas_common, sas_core, sas_datalogger, sas_force_sensor, sas_robot_driver, sas_robot_kinematics
+- `pybind11` — embedded in sas_common, sas_datalogger, sas_force_sensor, sas_robot_driver, sas_robot_driver_gazebo, sas_robot_driver_ur, sas_robot_kinematics, sas_py
 - `Universal_Robots_Client_Library` — embedded in sas_robot_driver_ur
+- `sas_cpp` and `dqrobotics_cpp` — embedded in sas_py, which links them statically. Its `sas_cpp` is a checkout of its own: update both
 
 ## Prerequisites
 
-- **ROS 2 jazzy** ( Ubuntu 24.04)
+- **ROS 2 jazzy** (Ubuntu 24.04)
 - **Docker** — for containerised builds (recommended)
-- **System packages**: `libeigen3-dev`, `libdqrobotics-dev`
-- **CMake ≥ 3.11** (sas_core requires 3.11 for pybind11 embedding)
+- **System packages**: `libeigen3-dev`, and `libdqrobotics` from the DQ Robotics PPA (`ppa:dqrobotics-dev/development`)
+- **CMake ≥ 3.16** (sas_core requires it)
 - **Python 3** with development headers (for pybind11 modules)
 - **Git** with submodule support
 
@@ -72,8 +75,9 @@ cd sas_devel
 # Initialise and update all submodules to their tracked commits
 git submodule update --init --recursive
 
-# Pull latest from remote tracking branches
-git submodule update --remote --recursive
+# Pull latest from remote tracking branches. Without --recursive, which would
+# also move the pinned third-party submodules inside the packages.
+git submodule update --remote
 ```
 
 ## Build
@@ -89,9 +93,11 @@ This builds the workspace inside the `ghcr.io/marinholab/gazebo:jazzy` image.
 
 ### Docker Build Only
 
+The Dockerfile copies `sas_cpp`, `sas_py` and `src`, so build it from the
+repository root:
+
 ```bash
-cd docker
-sudo docker build -t sas_devel .
+docker build -f docker/Dockerfile -t sas_devel .
 ```
 
 ### Local colcon Build
@@ -100,9 +106,17 @@ sudo docker build -t sas_devel .
 # Ensure all submodules are initialised
 git submodule update --init --recursive
 
-colcon build
+# sas_core needs the C++ core (sas_cpp) as a .deb and the Python core (sas_py)
+# from pip. Released versions:
+sudo apt-get install libmarinholab-sas-core
+python3 -m pip install marinholab-sas-core --break-system-packages
+
+colcon build --base-paths src
 source install/setup.bash
 ```
+
+`docker/Dockerfile` shows how to install both from this checkout instead. The
+`apt` repository is described in `sas_cpp/README.md`.
 
 ### Build Individual Packages
 
@@ -114,7 +128,7 @@ colcon build --packages-select sas_core sas_common sas_msgs
 
 The recommended build order (topological):
 
-1. `sas_core` — no ROS 2 dependency (pure C++ option available)
+1. `sas_core` — needs `sas_cpp` and `sas_py` installed, see above
 2. `sas_msgs` — message definitions
 3. `sas_conversions` — depends on sas_core, sas_msgs
 4. `sas_common` — depends on sas_conversions
@@ -125,11 +139,11 @@ The recommended build order (topological):
 9. `sas_robot_driver_ur` — depends on sas_common, sas_core, sas_robot_driver, sas_force_sensor
 10. `sas_robot_driver_kuka` — depends on sas_common, sas_core, sas_robot_driver
 11. `sas_robot_driver_gazebo` — depends on sas_common, sas_core, sas_robot_driver
-12. `sas_robot_driver_coppeliasim` — depends on sas_common, sas_core, sas_robot_driver
+12. `sas_robot_driver_coppeliasim` — depends on sas_common, sas_conversions, sas_core, sas_robot_driver
 13. `sas_robot_driver_brov2` — depends on sas_common, sas_core, sas_robot_driver (plus mavros_msgs, realtime_tools)
-14. `sas_force_sensor_bota` — depends on sas_core (ament_python)
+14. `sas_force_sensor_bota` — depends on sas_core, sas_force_sensor (ament_python)
 15. `sas_kuka_control_template` — depends on sas_robot_driver_kuka
-16. `sas_ur_control_template` — depends on sas_robot_driver, sas_robot_driver_ur
+16. `sas_ur_control_template` — depends on sas_robot_driver, sas_robot_driver_ur, sas_robot_driver_coppeliasim, sas_datalogger
 
 ## Testing
 
@@ -211,8 +225,8 @@ lint-clean.
 - `.github/workflows/sas-build-and-test.yml` builds the image of `docker/` and
   the workspace in it.
 - The packages have a workflow in their own repository, which builds and
-  tests the package alone. `sas_kuka_control_template` has none, and the one of
-  `sas_msgs` watches a branch that does not exist.
+  tests the package alone. The one of `sas_msgs` watches a branch that does not
+  exist, so it never runs.
 
 ### Documentation Deployment
 
@@ -222,8 +236,11 @@ lint-clean.
 ## Python Bindings
 
 Packages with pybind11 Python modules (underscore-prefixed internal module):
-- `_sas_core`, `_sas_common`, `_sas_datalogger`, `_sas_force_sensor`,
-  `_sas_robot_driver`, `_sas_robot_kinematics`
+- `_sas_common`, `_sas_datalogger`, `_sas_force_sensor`, `_sas_robot_driver`,
+  `_sas_robot_driver_gazebo`, `_sas_robot_driver_ur`, `_sas_robot_kinematics`
+
+`sas_core` has none of its own: its `__init__.py` re-exports
+`marinholab.sas.core`, which `sas_py` provides.
 
 Each exposes a Python `__init__.py` that re-exports from the internal pybind11 module. The `IS_SAS_PYTHON_BUILD` compile definition guards Python-only code paths.
 
@@ -233,8 +250,7 @@ All submodules follow consistent CMake patterns documented in `cheatsheet.md`:
 - Shared library with ament export targets
 - pybind11 embedded modules via `add_subdirectory(pybind11)`
 - Scoped binary pattern (set/unset) for multiple executables
-- Conditional ROS 2 build (`option(ROS2_BUILD)`) in sas_core
-- Static library (`sas_core_pure`) for non-ROS 2 usage
+- INTERFACE library in sas_core, which forwards to the installed `sas_cpp`
 
 See `cheatsheet.md` for detailed CMake patterns.
 
@@ -248,7 +264,7 @@ The Gazebo bridge can run without a GPU/display. Verified in Docker (ROS jazzy, 
 
 - **Server only** is the headless mode: `gz sim <world>.sdf -s` (the `-s`/`--server` flag). The GUI path (`gz sim <world>.sdf`, no `-s`) needs a display and aborts with a Qt/xcb error; `--headless-rendering` is *not* what runs the server.
 - The **C++** `sas_object_server_gazebo_node` and `sas_simulator_server_gazebo_node` connect to the `-s` server and publish their topics (`/frame_x/get/pose`, autostart, ...) with no display at all.
-- The **Python** robot bridge (`sas_robot_driver_ros_gazebo.py`) imports `gz.transport13`. That binding is present in `ghcr.io/marinholab/gazebo:jazzy` (installed as `python3-gz-transport13`, in `/usr/lib/python3/dist-packages/gz/`) but **absent** from `ghcr.io/marinholab/sas-full:jazzy`. It is normally added to the Gazebo compose image during the `Dockerfile.Gazebo` `colcon build`.
+- The **Python** robot bridge (`sas_robot_driver_ros_gazebo.py`) uses the C++ driver through its pybind11 binding, so it needs no Python binding of Gazebo. Only `bridge_lag_monitor.py` and the tests import `gz.transport13` (package `python3-gz-transport13`).
 - Full headless flow that works end-to-end: `gz sim <world>.sdf -s` + `robot_driver_server_launch.py name:=<node>` + `object_server_launch.py` + `simulator_server_launch.py` (config keyed by ROS node name). The robot then exposes `/ur_1/get/joint_states` etc.
 - UR meshes come from `ros2 run sas_robot_driver_gazebo setup_vendor.sh ur` (clones `Universal_Robots_ROS2_Description` into `~/.sas/.../vendor`); without it the world fails to load with unresolved `model://Universal_Robots_ROS2_Description/...` URIs.
 
@@ -256,7 +272,7 @@ So no Xvfb is required for the simulation; a display (or Xvfb) is only needed if
 
 ## Important Notes
 
-- **sas_core** can be built standalone (non-ROS 2) by setting `ROS2_BUILD=OFF`. Useful for CMake FetchContent in external projects.
+- Without ROS 2, use **sas_cpp** (C++, also with CMake FetchContent) or **sas_py** (Python) instead of sas_core.
 - **sas_robot_driver_coppeliasim** only works on amd64 (CoppeliaSim limitation).
 - **Template packages** (sas_kuka_control_template, sas_ur_control_template) are meant to be cloned and modified, not used directly.
 - **sas_robot_driver_kuka** and **sas_robot_driver_ur** should not be cloned directly — use their respective control template packages.

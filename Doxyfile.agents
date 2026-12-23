@@ -26,7 +26,8 @@ INPUT                  = AGENTS.md \
                          cheatsheet.md \
                          src/sas_robot_driver/AGENTS.md \
                          src/sas_robot_driver_brov2/AGENTS.md \
-                         src/sas_robot_driver_gazebo/convert/AGENTS.md
+                         src/sas_robot_driver_gazebo/convert/AGENTS.md \
+                         src/sas_ur_control_template/AGENTS.md
 
 MARKDOWN_SUPPORT       = YES
 
@@ -38,6 +39,6 @@ QUIET                  = YES
 WARNINGS               = YES
 WARN_IF_UNDOCUMENTED   = NO
 
-# SEARCHENGINE disabled: the section is four static pages, in-page search is
+# SEARCHENGINE disabled: the section is a few static pages, in-page search is
 # not useful and it avoids pulling in the search assets for this tiny site.
 SEARCHENGINE           = NO

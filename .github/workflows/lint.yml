@@ -1,13 +1,35 @@
 name: Lint
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  # A branch is checked when it has a pull request, or when started by hand.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read  # to skip what a pull request has already checked
+
+# A new push to a pull request replaces the run for the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
+  already_checked:
+    name: Already passed in a pull request?
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        uses: SmartArmStack/smart_arm_stack_ROS2/.github/actions/already-checked@jazzy
+
   python:
     name: Python lint (ruff)
+    needs: already_checked
+    if: needs.already_checked.outputs.passed != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,8 +54,13 @@ jobs:
       - name: Lint license headers
         run: scripts/lint.sh headers
 
+      - name: Check for 'using namespace Eigen/rclcpp' in headers
+        run: scripts/check_using_namespace.sh
+
   workspace:
     name: Workspace lint (clang-tidy + pyright)
+    needs: already_checked
+    if: needs.already_checked.outputs.passed != 'true'
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/marinholab/gazebo:jazzy

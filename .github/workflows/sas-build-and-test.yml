@@ -1,11 +1,31 @@
 name: Build
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  # A branch is checked when it has a pull request, or when started by hand.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read  # to skip what a pull request has already checked
+
+# A new push to a pull request replaces the run for the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
+  already_checked:
+    name: Already passed in a pull request?
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        uses: SmartArmStack/smart_arm_stack_ROS2/.github/actions/already-checked@jazzy
+
   # Same steps as SmartArmStack/smart_arm_stack_ROS2's shared
   # sas-isolated-package-build.yml@jazzy, inlined so the image gets real
   # versions: that workflow's shallow checkout has no history or tags and
@@ -13,6 +33,8 @@ jobs:
   # marinholab-sas-core wheel 0.0.1. Keep the build/test steps in step with
   # the shared workflow.
   sas_build_and_test:
+    needs: already_checked
+    if: needs.already_checked.outputs.passed != 'true'
     runs-on: ubuntu-latest
 
     steps:

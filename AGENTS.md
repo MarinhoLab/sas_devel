@@ -224,6 +224,12 @@ lint-clean.
 - `.github/workflows/lint.yml` runs the linters and the tests above.
 - `.github/workflows/sas-build-and-test.yml` builds the image of `docker/` and
   the workspace in it.
+- Each change is checked once: workflows run for pull requests, for pushes to the
+  release branch (`main`, or `jazzy` and `lyrical` in the packages) and by hand. A
+  push to another branch starts nothing until it has a pull request. After
+  merging, the checks are skipped if the pull request passed with exactly the same
+  files (the action `already-checked` in `SmartArmStack/smart_arm_stack_ROS2`).
+  `sas_cpp`, `sas_py` and the solver packages do run again on `main`.
 - The packages have a workflow in their own repository, which builds and
   tests the package alone. The one of `sas_msgs` watches a branch that does not
   exist, so it never runs.

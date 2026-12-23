@@ -1,5 +1,10 @@
 name: pages.yml
-on: [push, workflow_dispatch]
+on:
+  # A branch is checked when it has a pull request, or when started by hand.
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

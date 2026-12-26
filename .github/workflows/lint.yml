@@ -141,8 +141,10 @@ jobs:
           # Skipped, because the steps above install them:
           # libmarinholab-sas-core as a .deb (it has no rosdep key), and
           # python3-pyqt6, python3-pyqtgraph and python3-scipy with pip.
+          # The libdqrobotics-interface-* libraries are in the image. They
+          # have no rosdep key either.
           sudo rosdep install --from-paths src --ignore-src -y --rosdistro jazzy \
-            --skip-keys "libmarinholab-sas-core python3-pyqt6 python3-pyqtgraph python3-scipy"
+            --skip-keys "libmarinholab-sas-core libdqrobotics-interface-coppeliasim-zmq libdqrobotics-interface-json11 python3-pyqt6 python3-pyqtgraph python3-scipy"
 
       - name: Build workspace with compile database
         run: |

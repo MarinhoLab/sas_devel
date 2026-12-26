@@ -9,6 +9,10 @@
 # exemptions below are the pragmatic starting set for gradual adoption on an
 # existing codebase. Prefer tightening this list over silencing individual
 # lines; only add WarningsAsErrors once the tree is clean.
+#
+# performance-avoid-endl is off because a node's output is usually a pipe
+# (ros2 launch) or a file. Without the flush of std::endl, messages such as
+# "Powering robot on..." only appear when the program ends.
 
 Checks: >
   bugprone-*,
@@ -19,6 +23,7 @@ Checks: >
   misc-*,
   google-build-using-namespace,
   -bugprone-exception-escape,
+  -performance-avoid-endl,
   -modernize-use-trailing-return-type,
   -modernize-avoid-c-arrays,
   -readability-identifier-length,
@@ -28,7 +33,9 @@ Checks: >
   -readability-braces-around-statements,
   -readability-function-cognitive-complexity,
   -readability-uppercase-literal-suffix,
+  -cppcoreguidelines-avoid-c-arrays,
   -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
   -cppcoreguidelines-owning-memory,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,

@@ -184,7 +184,11 @@ PY
     fi
 
     echo "=== clang-tidy: $(wc -l < "$tmp" | tr -d ' ') translation units ($dbdir) ==="
-    if ! xargs -n 1 -P "$(nproc_or)" "$tidy" -p "$dbdir" -quiet < "$tmp" > "$tmp.out" 2>&1; then
+    # --config-file: clang-tidy looks for .clang-tidy above the path that
+    # the database has for a file. A workspace that links src/ (as in CI) is
+    # outside this repository, so it would silently use its few default checks.
+    if ! xargs -n 1 -P "${PARALLEL:-$(nproc_or)}" "$tidy" -p "$dbdir" \
+            --config-file="$ROOT/.clang-tidy" -quiet < "$tmp" > "$tmp.out" 2>&1; then
         FAIL=1
     fi
     cat "$tmp.out"

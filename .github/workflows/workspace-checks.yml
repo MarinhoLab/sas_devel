@@ -1,0 +1,151 @@
+name: Workspace checks
+
+# Builds the workspace, then runs the tests (also with sanitizers), clang-tidy,
+# pyright and the ROS 2 checks. It is slow, so it only runs when started by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Workspace lint (clang-tidy + pyright)
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/marinholab/gazebo:jazzy
+    # GH container jobs default to sh, where `source` does not exist.
+    defaults:
+      run:
+        shell: bash
+    # All lint steps are hard gates; the tree is lint-clean (0 findings
+    # as of 2026-10-29). Re-introduce step-level continue-on-error only
+    # when triaging a new tool or rule.
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # sas_cpp/tools/version.sh stamps the deb version with
+          # `git rev-list HEAD --count`; the default depth-1 fetch would
+          # pin every build to NN=0001.
+          fetch-depth: 0
+
+      - name: Install lint tools
+        run: |
+          sudo apt-get update
+          # nodejs: the pip pyright needs a node runtime; the distro one
+          # avoids nodeenv trying to download node at run time.
+          sudo apt-get install -y clang-tidy nodejs libasan8 libubsan1
+          # bota-driver/dqrobotics/pyqtdarktheme: the PyPI dependencies the
+          # packages declare in their requirements.txt (no rosdep keys; the
+          # C++ dqrobotics comes from the SmartArmStack PPA as
+          # libdqrobotics), so their imports are not flagged undeclared.
+          sudo pip install pyright bota-driver --break-system-packages
+          sudo pip install --no-deps dqrobotics --break-system-packages
+          sudo pip install pyqtdarktheme==2.1.0 --ignore-requires-python --break-system-packages
+          # scipy: needed by the sas_datalogger tests (loadmat round-trip);
+          # rosdep skips python3-scipy (see below).
+          sudo pip install scipy --break-system-packages
+          # GUI deps: without them pyright types gui.py modules as Any and
+          # their real type errors go unchecked (reportMissingImports only).
+          sudo pip install PyQt6 pyqtgraph ninja --break-system-packages
+
+      # Mirror docker/Dockerfile so the packages actually compile
+      # (clang-tidy needs a real compile database and pyright the built
+      # pybind11 bindings).
+      - name: Install sas_cpp (deb) and sas_py (pip)
+        run: |
+          sudo apt-get install -y dh-make devscripts git
+          mkdir -p /tmp/sas_devel/ros2_ws
+          # cp -a moves the submodule working trees but their .git files resolve
+          # gitdir relative to the NEW location (../.git/modules/<name>), so the
+          # submodule gitdirs must be relocated alongside them or git fails with
+          # "not a git repository" in version.sh / setuptools-git-versioning.
+          mkdir -p /tmp/sas_devel/.git/modules
+          cp -a .git/modules/sas_cpp /tmp/sas_devel/.git/modules/sas_cpp
+          cp -a .git/modules/sas_py /tmp/sas_devel/.git/modules/sas_py
+          cp -a sas_cpp /tmp/sas_devel/sas_cpp
+          cd /tmp/sas_devel/sas_cpp
+          # cp -a keeps the runner-user uid; the relocated gitdir counts as
+          # foreign-owned, so silence the ownership check here too.
+          git config --global --add safe.directory '*'
+          bash tools/bump-changelog.sh
+          dpkg-buildpackage -us -uc -b
+          cd ..
+          sudo dpkg -i ./libmarinholab-sas-core_*.deb
+          cp -a "$GITHUB_WORKSPACE/sas_py" /tmp/sas_devel/sas_py
+          cd /tmp/sas_devel/sas_py
+          sudo pip install . --break-system-packages
+
+      - name: Install workspace dependencies
+        run: |
+          sudo rosdep init 2>/dev/null || true
+          # Refresh apt lists: the image's can predate newer releases
+          # (e.g. ros-jazzy-mavros-msgs).
+          sudo apt-get update
+          sudo rosdep update > /dev/null
+          # --rosdistro: sudo drops ROS_DISTRO, and without it rosdep does
+          # not find the ROS packages.
+          # Skipped, because the steps above install them:
+          # libmarinholab-sas-core as a .deb (it has no rosdep key), and
+          # python3-pyqt6, python3-pyqtgraph and python3-scipy with pip.
+          # The libdqrobotics-interface-* libraries are in the image. They
+          # have no rosdep key either.
+          sudo rosdep install --from-paths src --ignore-src -y --rosdistro jazzy \
+            --skip-keys "libmarinholab-sas-core libdqrobotics-interface-coppeliasim-zmq libdqrobotics-interface-json11 python3-pyqt6 python3-pyqtgraph python3-scipy"
+
+      - name: Build workspace with compile database
+        run: |
+          # The image's BASH_ENV auto-source trick does not survive the
+          # runner's step shell, so source ROS explicitly.
+          source /opt/ros/jazzy/setup.bash
+          ln -s "$GITHUB_WORKSPACE/src" /tmp/sas_devel/ros2_ws/src
+          cd /tmp/sas_devel/ros2_ws
+          colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      # The tests of all packages (see the header of scripts/test.sh).
+      - name: Test workspace (colcon test)
+        env:
+          WS: /tmp/sas_devel/ros2_ws
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          scripts/test.sh unit
+
+      # Second test pass against an ASan+UBSan instrumented build, in
+      # separate build_san/install_san spaces so the Release build above
+      # stays the fast gate and clang-tidy's compile database is untouched.
+      - name: Test workspace (ASan + UBSan)
+        env:
+          WS: /tmp/sas_devel/ros2_ws
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          scripts/test.sh san
+
+      - name: Lint C++ (clang-tidy)
+        env:
+          COMPILE_DB: /tmp/sas_devel/ros2_ws/build
+        run: scripts/lint.sh cpp
+
+      - name: Type-check Python (pyright)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /tmp/sas_devel/ros2_ws/install/setup.bash
+          scripts/lint.sh types
+
+      - name: Lint ROS 2 conventions (murilos_ros2_linter)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /tmp/sas_devel/ros2_ws/install/setup.bash
+          scripts/lint.sh ros2
+
+      - name: Check the launch files and the documented ros2 commands
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source /tmp/sas_devel/ros2_ws/install/setup.bash
+          scripts/lint.sh launch

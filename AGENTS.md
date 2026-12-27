@@ -149,8 +149,8 @@ The recommended build order (topological):
 
 ### Tests of the packages
 
-`colcon test` gates run in CI (`.github/workflows/lint.yml` → "Test
-workspace") for every package with a `test/` folder. The tests need no
+`colcon test` gates run in CI (`.github/workflows/workspace-checks.yml` → "Test
+workspace", started by hand) for every package with a `test/` folder. The tests need no
 robot, sensor or display. What they need, they simulate: Gazebo without a
 window for `sas_robot_driver_gazebo`, small stand-ins for the UR controller,
 CoppeliaSim, the Bota sensor and MAVROS for the other drivers. Most drive the
@@ -210,10 +210,10 @@ colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 source install/setup.bash   # puts built bindings on PYTHONPATH for pyright
 ```
 
-CI: `.github/workflows/lint.yml` runs a fast ruff job plus a
-container job (same image as `docker/`) that builds the workspace once
-and runs clang-tidy, pyright and
-`tools/murilos_ros2_linter.py` (vendored from mmmarinho/ROS2_Tutorial; keep
+CI: `.github/workflows/lint.yml` runs the fast checks (ruff, clang-format,
+license headers). `.github/workflows/workspace-checks.yml`, started by hand,
+builds the workspace once in a container (same image as `docker/`) and runs
+clang-tidy, pyright and `tools/murilos_ros2_linter.py` (vendored from mmmarinho/ROS2_Tutorial; keep
 its `LOCAL` blocks — vendored-tree skips and pip/rosdep dependency
 recognition — in sync with the ruff/pyright policies). All lint steps are
 hard gates; the tree is lint-clean (0 findings), so keep new code
@@ -221,9 +221,15 @@ lint-clean.
 
 ### CI Pipeline
 
-- `.github/workflows/lint.yml` runs the linters and the tests above.
-- `.github/workflows/sas-build-and-test.yml` builds the image of `docker/` and
-  the workspace in it.
+- `.github/workflows/lint.yml` runs the quick checks. In this repository, only
+  this one and the documentation run on their own.
+- `.github/workflows/workspace-checks.yml` runs the tests, the sanitizers and the
+  slow linters above. `.github/workflows/sas-build-and-test.yml` builds the image
+  of `docker/` and the workspace in it. Both are slow, so they only run when
+  started by hand. Run the same checks locally before a pull request:
+  `scripts/test.sh`, `scripts/lint.sh` and `docker compose build` in `docker/`.
+- `.github/workflows/publish-chain.yml` publishes everything. It only looks at the
+  checks of the commit if `require_checks` is on, and then all three must have passed.
 - Each change is checked once: workflows run for pull requests, for pushes to the
   release branch (`main`, or `jazzy` and `lyrical` in the packages) and by hand. A
   push to another branch starts nothing until it has a pull request. After

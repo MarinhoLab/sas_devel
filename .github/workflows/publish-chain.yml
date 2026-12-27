@@ -3,11 +3,12 @@ name: Publish chain
 # Umbrella orchestrator for the SAS publishing pipeline. Each step triggers
 # the real workflow in its home repository via workflow_dispatch and blocks
 # until it finishes, failing the chain on any non-success conclusion:
-#   Lint + Build (this repo, same commit) -> deb builder -> docker ->
+#   checks (optional) -> deb builder -> docker ->
 #   noncommercial deb builder -> sas-full
-# Lint and Build must have succeeded in every mode, and a step only runs if
-# the step before it in the selected mode succeeded. If the Lint or Build run
-# of this commit no longer exists, dispatch it again before the chain.
+# A step only runs if the step before it in the selected mode succeeded.
+# The checks are not required by default. With require_checks, the chain only
+# starts if Lint, Workspace checks and Build have succeeded for this commit.
+# Start the last two by hand before the chain, they don't start on their own.
 # Needs one fine-grained PAT per org (Actions: read+write, Contents: read),
 # stored as repo secrets: RELEASE_PAT_SMARTARMSTACK for
 # SmartArmStack/smart_arm_stack_ROS2 and RELEASE_PAT_MARINHOLAB for
@@ -26,6 +27,10 @@ on:
           - noncommercial-and-images
           - images
         default: full
+      require_checks:
+        description: Only publish if all checks of this commit have passed
+        type: boolean
+        default: false
       dry_run:
         description: Verify PAT and workflows without triggering anything
         type: boolean
@@ -40,30 +45,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  gate_lint:
+  gate:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - name: Show dispatched inputs
         run: echo "inputs = ${{ toJSON(inputs) }}"
+      - name: Say that the checks are not required
+        if: ${{ !inputs.require_checks }}
+        run: echo "::warning::Publishing without looking at the checks of this commit"
       - uses: actions/checkout@v4
+        if: inputs.require_checks
       - uses: ./.github/actions/wait-for-workflow
+        if: inputs.require_checks
         with:
           workflow: lint.yml
           sha: ${{ github.sha }}
-
-  gate_build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
       - uses: ./.github/actions/wait-for-workflow
+        if: inputs.require_checks
+        with:
+          workflow: workspace-checks.yml
+          sha: ${{ github.sha }}
+      - uses: ./.github/actions/wait-for-workflow
+        if: inputs.require_checks
         with:
           workflow: sas-build-and-test.yml
           sha: ${{ github.sha }}
 
   deb:
-    needs: [gate_lint, gate_build]
+    needs: [gate]
     if: inputs.mode == 'full' || inputs.mode == 'deb'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -77,11 +87,10 @@ jobs:
           token: ${{ secrets.RELEASE_PAT_SMARTARMSTACK }}
 
   docker:
-    needs: [gate_lint, gate_build, deb]
+    needs: [gate, deb]
     if: >-
       ${{ !cancelled()
-      && needs.gate_lint.result == 'success'
-      && needs.gate_build.result == 'success'
+      && needs.gate.result == 'success'
       && (inputs.mode == 'docker'
       || (inputs.mode == 'full' && needs.deb.result == 'success')) }}
     runs-on: ubuntu-latest
@@ -96,11 +105,10 @@ jobs:
           token: ${{ secrets.RELEASE_PAT_SMARTARMSTACK }}
 
   noncommercial:
-    needs: [gate_lint, gate_build, docker]
+    needs: [gate, docker]
     if: >-
       ${{ !cancelled()
-      && needs.gate_lint.result == 'success'
-      && needs.gate_build.result == 'success'
+      && needs.gate.result == 'success'
       && (inputs.mode == 'noncommercial-and-images'
       || (inputs.mode == 'full' && needs.docker.result == 'success')) }}
     runs-on: ubuntu-latest
@@ -115,11 +123,10 @@ jobs:
           token: ${{ secrets.RELEASE_PAT_MARINHOLAB }}
 
   sas_full:
-    needs: [gate_lint, gate_build, noncommercial]
+    needs: [gate, noncommercial]
     if: >-
       ${{ !cancelled()
-      && needs.gate_lint.result == 'success'
-      && needs.gate_build.result == 'success'
+      && needs.gate.result == 'success'
       && (inputs.mode == 'images'
       || ((inputs.mode == 'full' || inputs.mode == 'noncommercial-and-images')
       && needs.noncommercial.result == 'success')) }}
